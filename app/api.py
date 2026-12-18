@@ -7,7 +7,7 @@ from fastapi import FastAPI, HTTPException
 from openai import OpenAIError
 from pydantic import BaseModel, Field
 
-from agent import answer
+from app.chat.agent import answer
 
 
 class Message(BaseModel):

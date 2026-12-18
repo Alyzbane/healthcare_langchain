@@ -9,8 +9,8 @@ from fastapi.testclient import TestClient
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from interfaces import create_app
-from main import run_pipeline
+from app.api import create_app
+from app.pipeline.runner import run_pipeline
 
 
 def reading(date, value, subject="Patient/p1"):
@@ -28,7 +28,7 @@ BUNDLE = {"resourceType": "Bundle", "entry": [
 
 
 class PipelineTest(unittest.IsolatedAsyncioTestCase):
-    @patch("agent.ChatOpenAI", side_effect=AssertionError("Unexpected network request"))
+    @patch("app.chat.agent.ChatOpenAI", side_effect=AssertionError("Unexpected network request"))
     def test_offline_stages(self, _):
         result = run_pipeline(BUNDLE)
         summary = result["summary"]
@@ -46,7 +46,7 @@ class PipelineTest(unittest.IsolatedAsyncioTestCase):
             path.write_text(json.dumps(BUNDLE))
             server = StdioServerParameters(
                 command=sys.executable,
-                args=[str(Path(__file__).with_name("main.py")), str(path), "--mcp"],
+                args=[str(Path(__file__).resolve().parents[1] / "main.py"), str(path), "--mcp"],
             )
             async with stdio_client(server) as streams, ClientSession(*streams) as client:
                 await client.initialize()
@@ -57,7 +57,7 @@ class PipelineTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(summary.structuredContent["statistics"][0]["mean"], 61)
                 self.assertEqual(readings.structuredContent["total"], 2)
 
-    @patch("agent.ChatOpenAI", side_effect=AssertionError("Unexpected OpenAI client"))
+    @patch("app.chat.agent.ChatOpenAI", side_effect=AssertionError("Unexpected OpenAI client"))
     def test_http_chat(self, _):
         with TestClient(create_app(run_pipeline(BUNDLE))) as client:
             self.assertEqual(client.get("/summary").json()["statistics"][0]["mean"], 61)

@@ -1,39 +1,10 @@
 """Run the synthetic FHIR pipeline or serve one prepared bundle."""
 import argparse
-import asyncio
 import json
 import os
 from pathlib import Path
 
-from preparation import extract_fhir_bundle
-from pipeline_statistics import build_statistics
-from report import render_markdown
-
-
-def summarize(data, statistics):
-    """Stage 3. Keep direct identifiers and individual records out of model input."""
-    completeness = statistics["data_completeness"]
-    return {
-        "record_counts": statistics["record_counts"],
-        "completeness_percent": completeness["completeness_percent"],
-        "conditions": sorted({r["code"] for r in data["conditions"] if r["code"]}),
-        "medications": sorted({r["medication"] for r in data["medications"] if r["medication"]}),
-        "statistics": statistics["descriptive_statistics"],
-        "trends": statistics["observation_trends"],
-    }
-
-
-def run_pipeline(bundle, use_llm=False, live=False):
-    data, raw, observations = extract_fhir_bundle(bundle)  # Stage 1
-    stats = build_statistics(raw["patient"], raw["resources"], observations)  # Stage 2
-    summary = summarize(data, stats)
-    result = {"structured_data": data, "statistics": stats, "summary": summary, "insights": None}
-    if use_llm:
-        from agent import answer
-        messages = [{"role": "user", "content": "Summarize trends and limitations."}]
-        result["insights"] = asyncio.run(answer(result, messages, live)).text
-    result["chat_markdown"] = render_markdown(data, stats, result["insights"])
-    return result
+from app.pipeline.runner import run_pipeline
 
 
 def main():
@@ -52,11 +23,11 @@ def main():
         parser.error("--live-openai requires OPENAI_API_KEY")
     result = run_pipeline(json.loads(args.input.read_bytes()), args.llm, args.live_openai)
     if args.mcp:
-        from fhir_tools import create_mcp
+        from app.chat.fhir_tools import create_mcp
         create_mcp(result).run(transport="stdio")
     elif args.api:
         import uvicorn
-        from interfaces import create_app
+        from app.api import create_app
         uvicorn.run(create_app(result, args.live_openai), host="127.0.0.1", port=args.port)
     else:
         args.json_output.write_text(json.dumps(result, indent=2), encoding="utf-8")

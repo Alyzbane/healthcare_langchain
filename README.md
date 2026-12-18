@@ -5,6 +5,14 @@ The HTTP server has no authentication. Keep it on loopback and use synthetic dat
 The local report includes patient identifiers. Model input includes clinical labels,
 dates, statistics and chat history. It is not anonymized.
 
+## Project layout
+
+- `main.py` handles command-line options and starts the selected service.
+- `app/pipeline/` contains preparation, statistics, reporting and the pipeline runner.
+- `app/chat/` contains the LangChain agent and shared FHIR MCP tools.
+- `app/api.py` defines the FastAPI routes and request models.
+- `tests/` covers the pipeline, MCP and HTTP chat.
+
 ## Run in PowerShell
 
 ```powershell
@@ -19,10 +27,10 @@ $bundle = (Get-ChildItem .\synthea_sample_data_fhir_latest\Abby*.json | Select-O
 The default command prints Markdown and writes pipeline_output.json.
 Use --json-output to change the destination.
 
-1. **Prepare** in preparation.py. Require one Patient with an ID. Match subject references by Patient/id, urn:uuid:id or the patient's fullUrl.
-2. **Calculate** in pipeline_statistics.py. Count records, assess configured fields and group numeric readings by display name and unit. Compare first and last dated readings. Dates without a time zone use UTC.
-3. **Summarize** in main.py. Build the shared summary for tools and chat. report.py formats the local report.
-4. **Agent analysis** in agent.py. FastAPI chat and CLI --llm share a LangChain agent. It discovers both tools through langchain-mcp-adapters over an in-memory MCP session. The selected tool runs against the prepared patient and its result goes back to the model for the final answer. No separate server is needed.
+1. **Prepare** in `app/pipeline/preparation.py`. Require one Patient with an ID. Match subject references by Patient/id, urn:uuid:id or the patient's fullUrl.
+2. **Calculate** in `app/pipeline/statistics.py`. Count records, assess configured fields and group numeric readings by display name and unit. Compare first and last dated readings. Dates without a time zone use UTC.
+3. **Summarize** in `app/pipeline/runner.py`. Build the shared summary for tools and chat. `app/pipeline/report.py` formats the local report.
+4. **Agent analysis** in `app/chat/agent.py`. FastAPI chat and CLI --llm share a LangChain agent. It discovers both tools through langchain-mcp-adapters over an in-memory MCP session. The selected tool runs against the prepared patient and its result goes back to the model for the final answer. No separate server is needed.
 
 The default mock works without credentials, even if a key is present. Ask "Show readings for weight" or "Observations for glucose" to search numeric readings. Other questions return counts and means. This simulates tool selection with fixed patterns. For model-driven routing, explicitly add --live-openai to --api or --llm and set OPENAI_API_KEY. OPENAI_MODEL defaults to gpt-4o-mini. Live mode sends chat and selected tool data to OpenAI.
 

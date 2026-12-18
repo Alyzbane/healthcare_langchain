@@ -9,7 +9,7 @@ from langchain_mcp_adapters.tools import load_mcp_tools
 from langchain_openai import ChatOpenAI
 from mcp.shared.memory import create_connected_server_and_client_session
 
-from fhir_tools import create_mcp
+from .fhir_tools import create_mcp
 
 PROMPT = """Use the FHIR tools for patient questions. Use fhir_summary for trends,
 counts and history, and fhir_observations for individual readings by name.
