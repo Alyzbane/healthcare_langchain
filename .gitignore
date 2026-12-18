@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+.env
+pipeline_output.json
+*.zip
+synthea_sample_data_fhir_latest/
