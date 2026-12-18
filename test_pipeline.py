@@ -6,12 +6,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
-from langchain_core.messages import AIMessage
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 from interfaces import create_app
-from main import ask_openai, run_pipeline
+from main import run_pipeline
 
 
 def reading(date, value, subject="Patient/p1"):
@@ -29,7 +28,7 @@ BUNDLE = {"resourceType": "Bundle", "entry": [
 
 
 class PipelineTest(unittest.IsolatedAsyncioTestCase):
-    @patch("main.ask_openai", side_effect=AssertionError("Unexpected network request"))
+    @patch("agent.ChatOpenAI", side_effect=AssertionError("Unexpected network request"))
     def test_offline_stages(self, _):
         result = run_pipeline(BUNDLE)
         summary = result["summary"]
@@ -58,16 +57,16 @@ class PipelineTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(summary.structuredContent["statistics"][0]["mean"], 61)
                 self.assertEqual(readings.structuredContent["total"], 2)
 
-    @patch.dict("os.environ", OPENAI_API_KEY="fake")
-    @patch("langchain_openai.ChatOpenAI.invoke", return_value=AIMessage(content="Mean 61 kg"))
-    def test_http_chat(self, invoke):
-        with TestClient(create_app(run_pipeline(BUNDLE), ask_openai)) as client:
+    @patch("agent.ChatOpenAI", side_effect=AssertionError("Unexpected OpenAI client"))
+    def test_http_chat(self, _):
+        with TestClient(create_app(run_pipeline(BUNDLE))) as client:
             self.assertEqual(client.get("/summary").json()["statistics"][0]["mean"], 61)
-            invoke.assert_not_called()
-            body = {"messages": [{"role": "user", "content": "Mean weight?"}]}
-            response = client.post("/v1/chat/completions", json=body)
-            self.assertEqual(response.json()["choices"][0]["message"]["content"], "Mean 61 kg")
-            messages = invoke.call_args.args[0]
-            self.assertIn('"mean": 61', messages[0]["content"])
-            self.assertEqual(messages[-1]["content"], "Mean weight?")
-            self.assertEqual(run_pipeline(BUNDLE, use_llm=True)["insights"], "Mean 61 kg")
+            for question, tool, evidence in [
+                ("What changed?", "fhir_summary", "61.0"),
+                ("Show readings for weight", "fhir_observations", "62.0"),
+            ]:
+                body = {"messages": [{"role": "user", "content": question}]}
+                response = client.post("/v1/chat/completions", json=body)
+                text = response.json()["choices"][0]["message"]["content"]
+                self.assertIn(tool, text)
+                self.assertIn(evidence, text)

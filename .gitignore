@@ -1,6 +1,35 @@
+# Python, virtual environments and local tooling
 .venv/
+venv/
 __pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+dist/
+build/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Local credentials
 .env
-pipeline_output.json
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Patient bundles, archives and generated reports
 *.zip
+*.json
+*.ndjson
+*.jsonl
+*.log
+data/
+outputs/
 synthea_sample_data_fhir_latest/
+synthetic_canadians*/

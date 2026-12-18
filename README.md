@@ -22,7 +22,9 @@ Use --json-output to change the destination.
 1. **Prepare** in preparation.py. Require one Patient with an ID. Match subject references by Patient/id, urn:uuid:id or the patient's fullUrl.
 2. **Calculate** in pipeline_statistics.py. Count records, assess configured fields and group numeric readings by display name and unit. Compare first and last dated readings. Dates without a time zone use UTC.
 3. **Summarize** in main.py. Build the shared summary for tools and chat. report.py formats the local report.
-4. **Optional OpenAI analysis via LangChain ChatOpenAI** runs only with --llm or a chat POST. Set OPENAI_API_KEY in the server environment. OPENAI_MODEL defaults to gpt-4o-mini. The report's insights field is now text or null.
+4. **Agent analysis** in agent.py. FastAPI chat and CLI --llm share a LangChain agent. It discovers both tools through langchain-mcp-adapters over an in-memory MCP session. The selected tool runs against the prepared patient and its result goes back to the model for the final answer. No separate server is needed.
+
+The default mock works without credentials, even if a key is present. Ask "Show readings for weight" or "Observations for glucose" to search numeric readings. Other questions return counts and means. This simulates tool selection with fixed patterns. For model-driven routing, explicitly add --live-openai to --api or --llm and set OPENAI_API_KEY. OPENAI_MODEL defaults to gpt-4o-mini. Live mode sends chat and selected tool data to OpenAI.
 
 This extracts a subset of R4. It skips unlinked records, nested observation components and nonnumeric values for statistics. It does no unit conversion or full schema validation.
 
@@ -49,14 +51,13 @@ For a server-side HTTP client, run this command in the same PowerShell session.
 ```
 
 Open http://127.0.0.1:8000/docs for the FastAPI interactive docs.
-GET http://127.0.0.1:8000/summary works offline. For chat, set the key before
-starting the server. Use base URL http://127.0.0.1:8000/v1 and disable streaming.
+GET http://127.0.0.1:8000/summary works offline. Use base URL http://127.0.0.1:8000/v1 and disable streaming.
 The server accepts user and assistant text messages only.
 It controls the model and returns a single Chat Completions style text choice.
 There is no model discovery, browser CORS support or stored conversation history.
 
-Example request from another terminal (calls OpenAI when configured)
+Example mock request from another terminal
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:8000/v1/chat/completions -Method Post -ContentType application/json -Body '{"messages":[{"role":"user","content":"Which measurements changed? Cite the values."}],"stream":false}'
+Invoke-RestMethod http://127.0.0.1:8000/v1/chat/completions -Method Post -ContentType application/json -Body '{"messages":[{"role":"user","content":"Show readings for weight"}],"stream":false}'
 ```
