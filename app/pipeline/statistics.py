@@ -22,7 +22,7 @@ def _present(value: Any) -> bool:
     return True
 
 
-def _date(value: Any):
+def parse_date(value: Any) -> datetime | None:
     if not isinstance(value, str) or not value:
         return None
     try:
@@ -112,7 +112,7 @@ def calculate_observation_trends(observations: list[dict]) -> list[dict]:
     grouped = defaultdict(list)
     for item in observations:
         numeric = item.get("numeric_value")
-        dt = _date(item.get("effective_date"))
+        dt = parse_date(item.get("effective_date"))
         if isinstance(numeric, (int, float)) and dt is not None:
             grouped[(item.get("code") or "Unknown observation",
                      item.get("unit") or "unspecified")].append((dt, float(numeric)))

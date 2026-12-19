@@ -30,7 +30,7 @@ Use --json-output to change the destination.
 1. **Prepare** in `app/pipeline/preparation.py`. Require one Patient with an ID. Match subject references by Patient/id, urn:uuid:id or the patient's fullUrl.
 2. **Calculate** in `app/pipeline/statistics.py`. Count records, assess configured fields and group numeric readings by display name and unit. Compare first and last dated readings. Dates without a time zone use UTC.
 3. **Summarize** in `app/pipeline/runner.py`. Build the shared summary for tools and chat. `app/pipeline/report.py` formats the local report.
-4. **Agent analysis** in `app/chat/agent.py`. FastAPI chat and CLI --llm share a LangChain agent. It discovers both tools through langchain-mcp-adapters over an in-memory MCP session. The selected tool runs against the prepared patient and its result goes back to the model for the final answer. No separate server is needed.
+4. **Agent analysis** in `app/chat/agent.py`. FastAPI chat and CLI --llm share a LangChain agent. It discovers tools through langchain-mcp-adapters over an in-memory MCP session. The selected tool runs against the prepared patient and its result goes back to the model for the final answer. No separate server is needed.
 
 ## OpenRouter
 
@@ -59,14 +59,26 @@ For an MCP client, generate a stdio configuration with the paths above and merge
 } } } | ConvertTo-Json -Depth 5
 ```
 
-The client supplies the model. Use `fhir_summary` with `{"section":"counts"}` for totals.
-Other sections are `history`, `statistics`, `trends` and `all` (default).
-Use `fhir_observations` with `{"name":"weight"}` for up to 50 matching numeric readings.
-Each reading includes the name, value, unit and effective date.
+The client supplies the model. Individual tools replace the former
+`fhir_summary(section=...)` selector.
 
-API and MCP startup prepare the patient once. Counts, history and readings skip
-statistics. The first analytics or full summary request computes and caches
-statistics for the loaded patient. Only CLI reports render Markdown.
+| Tool | Arguments | Result |
+|---|---|---|
+| `fhir_counts` | None | Record totals |
+| `fhir_summary` | None | Counts and historical condition and medication names |
+| `fhir_conditions` | None | Conditions, onset and status |
+| `fhir_medications` | None | Medication requests, dates and status |
+| `fhir_encounters` | None | Visit types, dates and status |
+| `fhir_observations` | `name` | First 50 numeric matches in bundle order and total count |
+| `fhir_latest` | `name` | Most recent dated numeric match |
+| `fhir_statistics` | `name` | Descriptive statistics by measurement and unit |
+| `fhir_trends` | Optional `name` | First-to-last changes for groups with two or more dated readings |
+
+Names match case-insensitive substrings. Use a specific name like `Body Weight`
+to avoid matching other measurements. Analytics use all matching readings.
+API and MCP startup prepare the patient once. Each analytics tool performs only
+its requested calculation. Only the full HTTP summary and CLI report request
+the complete cached statistics. Only CLI reports render Markdown.
 The official SDK handles protocol negotiation and tool discovery over stdio.
 No OpenRouter key is required for standalone MCP.
 

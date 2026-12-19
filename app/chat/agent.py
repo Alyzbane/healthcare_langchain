@@ -47,7 +47,7 @@ async def answer(patient, messages):
         if len(raw) > MAX_EVIDENCE_BYTES:
             evidence += " [truncated, report this limitation]"
         prompt = [*history, {"role": "user", "content":
-            f"Evidence: {evidence}\nAnswer concisely."}]
+            f"Evidence: {evidence}\nAnswer briefly. Always include the unit with a measurement."}]
         if count_tokens_approximately(prompt, chars_per_token=3) > MAX_INPUT_TOKENS:
             raise InferenceError("Input too large. Shorten the question or chat history.")
         reply = await model.ainvoke(prompt)

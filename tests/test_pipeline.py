@@ -8,8 +8,10 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
+from mcp.shared.memory import create_connected_server_and_client_session
 
 from app.api import create_app
+from app.chat.fhir_tools import create_mcp
 from app.pipeline.runner import Patient, run_pipeline
 
 
@@ -49,14 +51,31 @@ class PipelineTest(unittest.IsolatedAsyncioTestCase):
             )
             async with stdio_client(server) as streams, ClientSession(*streams) as client:
                 await client.initialize()
-                tools = await client.list_tools()
-                self.assertEqual({t.name for t in tools.tools}, {"fhir_summary", "fhir_observations"})
                 summary = await client.call_tool("fhir_summary", {})
-                counts = await client.call_tool("fhir_summary", {"section": "counts"})
+                counts = await client.call_tool("fhir_counts", {})
                 self.assertEqual(counts.structuredContent, summary.structuredContent["record_counts"])
-                readings = await client.call_tool("fhir_observations", {"name": "weight"})
-                self.assertEqual(summary.structuredContent["statistics"][0]["mean"], 61)
-                self.assertEqual(readings.structuredContent["total"], 2)
+                for key in ("conditions", "medications", "encounters"):
+                    response = await client.call_tool(f"fhir_{key}", {})
+                    self.assertEqual(response.structuredContent, {key: []})
+
+    async def test_targeted_measurements(self):
+        # The newest reading is beyond the display limit and precedes an undated one.
+        extra = [reading("2025-01-01", 61) for _ in range(50)]
+        extra += [reading("2025-03-01", 65), reading(None, 57)]
+        patient = Patient({**BUNDLE, "entry": BUNDLE["entry"] + extra})
+        async with create_connected_server_and_client_session(create_mcp(patient)) as client:
+            async def query(tool, name="weight"):
+                result = await client.call_tool(tool, {"name": name})
+                return result.structuredContent
+
+            rows = await query("fhir_observations")
+            self.assertEqual((rows["total"], len(rows["readings"])), (54, 50))
+            self.assertEqual((await query("fhir_latest"))["reading"]["value"], 65)
+            self.assertIsNone((await query("fhir_latest", "unknown"))["reading"])
+            stats = (await query("fhir_statistics"))["statistics"][0]
+            self.assertEqual((stats["sample_count"], stats["mean"]), (54, 61))
+            self.assertEqual((await query("fhir_trends"))["trends"][0]["absolute_change"], 5)
+        self.assertNotIn("statistics", vars(patient))
 
     def test_http_limits(self):
         patient = Patient(BUNDLE)
@@ -70,7 +89,7 @@ class PipelineTest(unittest.IsolatedAsyncioTestCase):
 
     @unittest.skipUnless(os.getenv("RUN_LIVE_TEST") == "1", "Opt-in OpenRouter integration")
     def test_live_chat(self):
-        question = "Use fhir_observations with name weight. Give both weights in kg as digits in one sentence."
+        question = "Give both recorded weights in kg as digits in one sentence."
         with TestClient(create_app(Patient(BUNDLE))) as client:
             response = client.post("/v1/chat/completions", json={
                 "messages": [{"role": "user", "content": question}]})
