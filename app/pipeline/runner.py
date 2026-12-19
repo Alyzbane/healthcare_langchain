@@ -1,4 +1,4 @@
-"""Coordinate the offline stages and optional agent analysis."""
+"""Coordinate the offline functions and optional agent analysis."""
 import asyncio
 from functools import cached_property
 
@@ -8,7 +8,7 @@ from .report import render_markdown
 
 
 def summarize(history, statistics):
-    """Stage 3. Keep direct identifiers and individual records out of model input."""
+    """Keep direct identifiers and individual records out of model input."""
     completeness = statistics["data_completeness"]
     return {
         "record_counts": statistics["record_counts"],

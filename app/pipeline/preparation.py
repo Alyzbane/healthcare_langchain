@@ -1,4 +1,4 @@
-"""Stage 1. Extract records linked to one synthetic patient."""
+"""Extract records linked to one synthetic patient."""
 from typing import Any
 
 
