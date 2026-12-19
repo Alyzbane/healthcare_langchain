@@ -1,9 +1,9 @@
 import json
+import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 from mcp import ClientSession, StdioServerParameters
@@ -28,8 +28,7 @@ BUNDLE = {"resourceType": "Bundle", "entry": [
 
 
 class PipelineTest(unittest.IsolatedAsyncioTestCase):
-    @patch("app.chat.agent.ChatOpenAI", side_effect=AssertionError("Unexpected network request"))
-    def test_offline_stages(self, _):
+    def test_offline_stages(self):
         result = run_pipeline(BUNDLE)
         summary = result["summary"]
         self.assertEqual(summary["record_counts"]["Observation"], 2)
@@ -57,16 +56,24 @@ class PipelineTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(summary.structuredContent["statistics"][0]["mean"], 61)
                 self.assertEqual(readings.structuredContent["total"], 2)
 
-    @patch("app.chat.agent.ChatOpenAI", side_effect=AssertionError("Unexpected OpenAI client"))
-    def test_http_chat(self, _):
+    def test_http_limits(self):
         with TestClient(create_app(run_pipeline(BUNDLE))) as client:
             self.assertEqual(client.get("/summary").json()["statistics"][0]["mean"], 61)
-            for question, tool, evidence in [
-                ("What changed?", "fhir_summary", "61.0"),
-                ("Show readings for weight", "fhir_observations", "62.0"),
-            ]:
-                body = {"messages": [{"role": "user", "content": question}]}
-                response = client.post("/v1/chat/completions", json=body)
-                text = response.json()["choices"][0]["message"]["content"]
-                self.assertIn(tool, text)
-                self.assertIn(evidence, text)
+            body = {"messages": [{"role": "user", "content": "x" * 2049}]}
+            self.assertEqual(client.post("/v1/chat/completions", json=body).status_code, 413)
+
+    @unittest.skipUnless(os.getenv("RUN_LIVE_TEST") == "1", "Opt-in OpenRouter integration")
+    def test_live_chat(self):
+        question = "Use fhir_observations with name weight. Give both weights in kg as digits in one sentence."
+        with TestClient(create_app(run_pipeline(BUNDLE))) as client:
+            response = client.post("/v1/chat/completions", json={
+                "messages": [{"role": "user", "content": question}]})
+        self.assertEqual(response.status_code, 200, response.text)
+        result = response.json()
+        print(json.dumps(result))
+        self.assertEqual(result["fhir_tool"], "fhir_observations")
+        text = result["choices"][0]["message"]["content"]
+        self.assertIn("60", text)
+        self.assertIn("62", text)
+        self.assertGreater(result["usage"]["prompt_tokens"], 0)
+        self.assertLessEqual(result["usage"]["completion_tokens"], 1024)

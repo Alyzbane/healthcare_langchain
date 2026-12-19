@@ -19,7 +19,7 @@ def summarize(data, statistics):
     }
 
 
-def run_pipeline(bundle, use_llm=False, live=False):
+def run_pipeline(bundle, use_llm=False):
     data, raw, observations = extract_fhir_bundle(bundle)  # Stage 1
     stats = build_statistics(raw["patient"], raw["resources"], observations)  # Stage 2
     summary = summarize(data, stats)
@@ -27,6 +27,6 @@ def run_pipeline(bundle, use_llm=False, live=False):
     if use_llm:
         from app.chat.agent import answer
         messages = [{"role": "user", "content": "Summarize trends and limitations."}]
-        result["insights"] = asyncio.run(answer(result, messages, live)).text
+        result["insights"] = asyncio.run(answer(result, messages)).text
     result["chat_markdown"] = render_markdown(data, stats, result["insights"])
     return result

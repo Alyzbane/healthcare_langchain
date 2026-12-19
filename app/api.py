@@ -4,10 +4,9 @@ from typing import Literal
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException
-from openai import OpenAIError
 from pydantic import BaseModel, Field
 
-from app.chat.agent import answer
+from app.chat.agent import MODEL, MAX_HISTORY_BYTES, InferenceError, answer
 
 
 class Message(BaseModel):
@@ -16,11 +15,11 @@ class Message(BaseModel):
 
 
 class ChatRequest(BaseModel):
-    messages: list[Message] = Field(min_length=1)
+    messages: list[Message] = Field(min_length=1, max_length=12)
     stream: Literal[False] = False
 
 
-def create_app(result, live=False):
+def create_app(result):
     app = FastAPI(title="Synthetic FHIR R4")
 
     @app.get("/summary")
@@ -29,15 +28,19 @@ def create_app(result, live=False):
 
     @app.post("/v1/chat/completions")
     async def completions(body: ChatRequest):
+        if sum(len(m.content.encode()) for m in body.messages) > MAX_HISTORY_BYTES:
+            raise HTTPException(413, "Chat history exceeds 2048 UTF-8 bytes.")
         try:
-            reply = await answer(result, [m.model_dump() for m in body.messages], live)
-        except* OpenAIError as exc:
-            raise HTTPException(502, "OpenAI request failed.") from exc
+            reply = await answer(result, [m.model_dump() for m in body.messages])
+        except InferenceError as exc:
+            raise HTTPException(502, str(exc)) from exc
         return {
             "id": reply.id or f"chatcmpl-{uuid4().hex}",
             "object": "chat.completion",
             "created": int(time.time()),
-            "model": reply.response_metadata.get("model_name", "mock-fhir"),
+            "model": reply.response_metadata.get("model_name", MODEL),
+            "usage": reply.response_metadata["usage"],
+            "fhir_tool": reply.response_metadata["fhir_tool"],
             "choices": [{"index": 0, "message": {"role": "assistant", "content": reply.text},
                          "finish_reason": reply.response_metadata.get("finish_reason", "stop")}],
         }
