@@ -10,7 +10,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 from app.api import create_app
-from app.pipeline.runner import run_pipeline
+from app.pipeline.runner import Patient, run_pipeline
 
 
 def reading(date, value, subject="Patient/p1"):
@@ -52,20 +52,26 @@ class PipelineTest(unittest.IsolatedAsyncioTestCase):
                 tools = await client.list_tools()
                 self.assertEqual({t.name for t in tools.tools}, {"fhir_summary", "fhir_observations"})
                 summary = await client.call_tool("fhir_summary", {})
+                counts = await client.call_tool("fhir_summary", {"section": "counts"})
+                self.assertEqual(counts.structuredContent, summary.structuredContent["record_counts"])
                 readings = await client.call_tool("fhir_observations", {"name": "weight"})
                 self.assertEqual(summary.structuredContent["statistics"][0]["mean"], 61)
                 self.assertEqual(readings.structuredContent["total"], 2)
 
     def test_http_limits(self):
-        with TestClient(create_app(run_pipeline(BUNDLE))) as client:
+        patient = Patient(BUNDLE)
+        with TestClient(create_app(patient)) as client:
+            self.assertEqual(client.get("/counts").json()["Observation"], 2)
+            self.assertNotIn("statistics", vars(patient))
             self.assertEqual(client.get("/summary").json()["statistics"][0]["mean"], 61)
+            self.assertIn("statistics", vars(patient))
             body = {"messages": [{"role": "user", "content": "x" * 2049}]}
             self.assertEqual(client.post("/v1/chat/completions", json=body).status_code, 413)
 
     @unittest.skipUnless(os.getenv("RUN_LIVE_TEST") == "1", "Opt-in OpenRouter integration")
     def test_live_chat(self):
         question = "Use fhir_observations with name weight. Give both weights in kg as digits in one sentence."
-        with TestClient(create_app(run_pipeline(BUNDLE))) as client:
+        with TestClient(create_app(Patient(BUNDLE))) as client:
             response = client.post("/v1/chat/completions", json={
                 "messages": [{"role": "user", "content": question}]})
         self.assertEqual(response.status_code, 200, response.text)

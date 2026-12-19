@@ -19,19 +19,23 @@ class ChatRequest(BaseModel):
     stream: Literal[False] = False
 
 
-def create_app(result):
+def create_app(patient):
     app = FastAPI(title="Synthetic FHIR R4")
 
     @app.get("/summary")
     def summary():
-        return result["summary"]
+        return patient.summary
+
+    @app.get("/counts")
+    def counts():
+        return patient.data["record_counts"]
 
     @app.post("/v1/chat/completions")
     async def completions(body: ChatRequest):
         if sum(len(m.content.encode()) for m in body.messages) > MAX_HISTORY_BYTES:
             raise HTTPException(413, "Chat history exceeds 2048 UTF-8 bytes.")
         try:
-            reply = await answer(result, [m.model_dump() for m in body.messages])
+            reply = await answer(patient, [m.model_dump() for m in body.messages])
         except InferenceError as exc:
             raise HTTPException(502, str(exc)) from exc
         return {

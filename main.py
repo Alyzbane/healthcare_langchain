@@ -3,7 +3,7 @@ import argparse
 import json
 from pathlib import Path
 
-from app.pipeline.runner import run_pipeline
+from app.pipeline.runner import Patient, run_pipeline
 
 
 def main():
@@ -17,15 +17,16 @@ def main():
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--json-output", type=Path, default=Path("pipeline_output.json"))
     args = parser.parse_args()
-    result = run_pipeline(json.loads(args.input.read_bytes()), args.llm)
+    bundle = json.loads(args.input.read_bytes())
     if args.mcp:
         from app.chat.fhir_tools import create_mcp
-        create_mcp(result).run(transport="stdio")
+        create_mcp(Patient(bundle)).run(transport="stdio")
     elif args.api:
         import uvicorn
         from app.api import create_app
-        uvicorn.run(create_app(result), host="127.0.0.1", port=args.port)
+        uvicorn.run(create_app(Patient(bundle)), host="127.0.0.1", port=args.port)
     else:
+        result = run_pipeline(bundle, args.llm)
         args.json_output.write_text(json.dumps(result, indent=2), encoding="utf-8")
         print(result["chat_markdown"])
 

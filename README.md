@@ -59,8 +59,14 @@ For an MCP client, generate a stdio configuration with the paths above and merge
 } } } | ConvertTo-Json -Depth 5
 ```
 
-The client supplies the model. It can call fhir_summary with {} and
-fhir_observations with {"name":"weight"} for up to 50 matching numeric readings.
+The client supplies the model. Use `fhir_summary` with `{"section":"counts"}` for totals.
+Other sections are `history`, `statistics`, `trends` and `all` (default).
+Use `fhir_observations` with `{"name":"weight"}` for up to 50 matching numeric readings.
+Each reading includes the name, value, unit and effective date.
+
+API and MCP startup prepare the patient once. Counts, history and readings skip
+statistics. The first analytics or full summary request computes and caches
+statistics for the loaded patient. Only CLI reports render Markdown.
 The official SDK handles protocol negotiation and tool discovery over stdio.
 No OpenRouter key is required for standalone MCP.
 
@@ -71,7 +77,8 @@ For a server-side HTTP client, run this command in the same PowerShell session.
 ```
 
 Open http://127.0.0.1:8000/docs for the FastAPI interactive docs.
-GET http://127.0.0.1:8000/summary works offline. Use base URL http://127.0.0.1:8000/v1 and disable streaming.
+Use `GET /counts` for record totals or `GET /summary` for the complete summary.
+Both work offline without model calls. For chat use base URL http://127.0.0.1:8000/v1 and disable streaming.
 The server accepts user and assistant text messages only.
 It controls the model and returns a single Chat Completions style text choice.
 There is no model discovery, browser CORS support or stored conversation history.
