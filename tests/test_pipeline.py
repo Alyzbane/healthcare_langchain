@@ -6,11 +6,13 @@ import unittest
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from langchain_mcp_adapters.tools import load_mcp_tools
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.shared.memory import create_connected_server_and_client_session
 
 from app.api import create_app
+from app.chat.agent import lookup_schema, run_lookup
 from app.chat.fhir_tools import create_mcp
 from app.pipeline.runner import Patient, run_pipeline
 
@@ -57,6 +59,20 @@ class PipelineTest(unittest.IsolatedAsyncioTestCase):
                 for key in ("conditions", "medications", "encounters"):
                     response = await client.call_tool(f"fhir_{key}", {})
                     self.assertEqual(response.structuredContent, {key: []})
+
+    async def test_compact_lookup(self):
+        async with create_connected_server_and_client_session(create_mcp(Patient(BUNDLE))) as client:
+            tools = {t.name: t for t in await load_mcp_tools(client)}
+            operations = lookup_schema(tools)["parameters"]["properties"]["operation"]["enum"]
+            self.assertEqual(len(operations), 9)
+            for operation in operations:
+                args = {"name": "weight"} if "name" in tools[operation].args else {}
+                call = {"type": "tool_call", "id": "1", "name": "fhir_lookup",
+                        "args": {"operation": operation, **args}}
+                routed = await run_lookup(tools, call)
+                direct = await client.call_tool(operation, args)
+                self.assertEqual(routed.name, operation)
+                self.assertEqual(routed.artifact["structured_content"], direct.structuredContent)
 
     async def test_targeted_measurements(self):
         # The newest reading is beyond the display limit and precedes an undated one.

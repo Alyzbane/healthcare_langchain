@@ -59,8 +59,10 @@ For an MCP client, generate a stdio configuration with the paths above and merge
 } } } | ConvertTo-Json -Depth 5
 ```
 
-The client supplies the model. Individual tools replace the former
-`fhir_summary(section=...)` selector.
+Standalone MCP clients see all nine tools. The built-in agent sends OpenRouter
+one compact `fhir_lookup` schema listing their names. The model chooses an
+operation and optional measurement name. LangChain forwards the call to the
+original MCP tool, whose name appears in the chat response as `fhir_tool`.
 
 | Tool | Arguments | Result |
 |---|---|---|
